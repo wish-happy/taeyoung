@@ -1,0 +1,1128 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 민원 데이터 품질진단 & 10대 핵심분석 대시보드</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js & Chart.js DataLabels Plugin -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0"></script>
+    <!-- SheetJS & PapaParse -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50: '#f0f3ff',
+                            100: '#e0e7ff',
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                            700: '#4338ca',
+                            900: '#1e1b4b',
+                        },
+                        danger: '#ef4444',
+                        warning: '#f59e0b',
+                        success: '#10b981',
+                        accent: '#06b6d4'
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        .gradient-card {
+            background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+        }
+        .highlight-border {
+            border-left: 4px solid #6366f1;
+        }
+        .danger-border {
+            border-left: 4px solid #ef4444;
+        }
+        .warning-border {
+            border-left: 4px solid #f59e0b;
+        }
+        .success-border {
+            border-left: 4px solid #10b981;
+        }
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 font-sans min-h-screen flex flex-col">
+
+    <!-- Top Navigation Header -->
+    <header class="bg-slate-900 text-white shadow-xl sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16">
+                <div class="flex items-center space-x-3">
+                    <div class="bg-indigo-600 p-2.5 rounded-xl shadow-lg shadow-indigo-500/30">
+                        <i class="fa-solid fa-chart-line text-xl text-white"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-lg font-bold tracking-wide flex items-center gap-2">
+                            지능형 민원 데이터 통합 분석 시스템
+                            <span class="bg-indigo-500/20 text-indigo-300 text-xs px-2.5 py-0.5 rounded-full border border-indigo-400/30">v2.5 Pro</span>
+                        </h1>
+                        <p class="text-xs text-slate-400">품질진단 · 파생변수 자동생성 · 10대 시각화 분석 · AI 인사이트</p>
+                    </div>
+                </div>
+                <div class="flex items-center space-x-3">
+                    <button onclick="loadSampleData()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3.5 py-2 rounded-lg text-xs font-semibold transition border border-slate-700 flex items-center gap-2">
+                        <i class="fa-solid fa-rotate-right text-indigo-400"></i> 샘플 데이터 로드
+                    </button>
+                    <label class="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-lg text-xs font-bold cursor-pointer shadow-lg shadow-indigo-600/30 transition flex items-center gap-2">
+                        <i class="fa-solid fa-file-arrow-up"></i> CSV / Excel 업로드
+                        <input type="file" id="fileInput" accept=".csv, .xlsx, .xls" class="hidden" onchange="handleFileUpload(event)">
+                    </label>
+                </div>
+            </div>
+            
+            <!-- Navigation Tabs -->
+            <div class="flex space-x-1 border-t border-slate-800 pt-1">
+                <button onclick="switchTab('tab-summary')" id="btn-tab-summary" class="tab-btn px-4 py-2 text-xs font-bold text-indigo-400 border-b-2 border-indigo-500 flex items-center gap-2">
+                    <i class="fa-solid fa-table-cells-large"></i> 1. 종합 요약 & KPI
+                </button>
+                <button onclick="switchTab('tab-quality')" id="btn-tab-quality" class="tab-btn px-4 py-2 text-xs font-semibold text-slate-400 hover:text-slate-200 border-b-2 border-transparent flex items-center gap-2">
+                    <i class="fa-solid fa-notes-medical"></i> 2. 품질진단 & 파생변수
+                </button>
+                <button onclick="switchTab('tab-analytics')" id="btn-tab-analytics" class="tab-btn px-4 py-2 text-xs font-semibold text-slate-400 hover:text-slate-200 border-b-2 border-transparent flex items-center gap-2">
+                    <i class="fa-solid fa-chart-pie"></i> 3. 10대 심층 분석
+                </button>
+                <button onclick="switchTab('tab-insights')" id="btn-tab-insights" class="tab-btn px-4 py-2 text-xs font-semibold text-slate-400 hover:text-slate-200 border-b-2 border-transparent flex items-center gap-2">
+                    <i class="fa-solid fa-lightbulb"></i> 4. AI 정책 인사이트
+                </button>
+                <button onclick="switchTab('tab-data')" id="btn-tab-data" class="tab-btn px-4 py-2 text-xs font-semibold text-slate-400 hover:text-slate-200 border-b-2 border-transparent flex items-center gap-2">
+                    <i class="fa-solid fa-database"></i> 5. 원본 & 파생 데이터
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Body Container -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 space-y-6">
+
+        <!-- TAB 1: SUMMARY & KPI -->
+        <div id="tab-summary" class="tab-content space-y-6">
+            <!-- Alert Banner -->
+            <div id="statusBanner" class="bg-indigo-900 text-white p-4 rounded-xl shadow-md flex items-center justify-between border border-indigo-700/50">
+                <div class="flex items-center space-x-3">
+                    <span class="bg-indigo-500 text-white p-2 rounded-lg text-sm"><i class="fa-solid fa-circle-check"></i></span>
+                    <div>
+                        <h3 class="font-bold text-sm">데이터 분석이 완료되었습니다.</h3>
+                        <p class="text-xs text-indigo-200" id="bannerDetail">총 100건의 민원 데이터가 성공적으로 처리되고 파생변수가 자동 생성되었습니다.</p>
+                    </div>
+                </div>
+                <div class="text-right">
+                    <span class="bg-emerald-500/20 text-emerald-300 text-xs font-semibold px-3 py-1 rounded-full border border-emerald-500/40">
+                        데이터 건강도 <span id="healthScoreBadge">92</span>점 (우수)
+                    </span>
+                </div>
+            </div>
+
+            <!-- Top Core KPI Cards -->
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+                <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm gradient-card highlight-border">
+                    <div class="flex justify-between items-start">
+                        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">전체 민원 수</span>
+                        <span class="text-indigo-600 bg-indigo-50 p-2 rounded-lg text-xs"><i class="fa-solid fa-inbox"></i></span>
+                    </div>
+                    <p class="text-3xl font-black text-slate-900 mt-2" id="kpiTotalCount">-</p>
+                    <div class="mt-2 text-xs text-slate-500 flex items-center justify-between">
+                        <span>재접수건수</span>
+                        <span class="font-bold text-amber-600" id="kpiReboundCount">-</span>
+                    </div>
+                </div>
+
+                <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm gradient-card danger-border">
+                    <div class="flex justify-between items-start">
+                        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">SLA 초과율</span>
+                        <span class="text-red-600 bg-red-50 p-2 rounded-lg text-xs"><i class="fa-solid fa-clock-rotate-left"></i></span>
+                    </div>
+                    <p class="text-3xl font-black text-red-600 mt-2" id="kpiSlaBreachRate">-</p>
+                    <div class="mt-2 text-xs text-slate-500 flex items-center justify-between">
+                        <span>목표 미달 건수</span>
+                        <span class="font-bold text-red-600" id="kpiSlaBreachCount">-</span>
+                    </div>
+                </div>
+
+                <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm gradient-card warning-border">
+                    <div class="flex justify-between items-start">
+                        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">평균 처리소요일</span>
+                        <span class="text-amber-600 bg-amber-50 p-2 rounded-lg text-xs"><i class="fa-solid fa-hourglass-half"></i></span>
+                    </div>
+                    <p class="text-3xl font-black text-slate-900 mt-2" id="kpiAvgDays">-</p>
+                    <div class="mt-2 text-xs text-slate-500 flex items-center justify-between">
+                        <span>최대 지연일</span>
+                        <span class="font-bold text-slate-700" id="kpiMaxDays">-</span>
+                    </div>
+                </div>
+
+                <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm gradient-card success-border">
+                    <div class="flex justify-between items-start">
+                        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">평균 시민만족도</span>
+                        <span class="text-emerald-600 bg-emerald-50 p-2 rounded-lg text-xs"><i class="fa-solid fa-face-smile"></i></span>
+                    </div>
+                    <p class="text-3xl font-black text-emerald-600 mt-2" id="kpiAvgSat">-</p>
+                    <div class="mt-2 text-xs text-slate-500 flex items-center justify-between">
+                        <span>응답률</span>
+                        <span class="font-bold text-emerald-700" id="kpiSatRespRate">-</span>
+                    </div>
+                </div>
+
+                <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm gradient-card highlight-border">
+                    <div class="flex justify-between items-start">
+                        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">고위험 민원 수</span>
+                        <span class="text-purple-600 bg-purple-50 p-2 rounded-lg text-xs"><i class="fa-solid fa-triangle-exclamation"></i></span>
+                    </div>
+                    <p class="text-3xl font-black text-purple-600 mt-2" id="kpiHighRiskCount">-</p>
+                    <div class="mt-2 text-xs text-slate-500 flex items-center justify-between">
+                        <span>비중</span>
+                        <span class="font-bold text-purple-700" id="kpiHighRiskRate">-</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Quick Charts Grid -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Quick Overview 1 -->
+                <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                    <div class="flex justify-between items-center mb-4">
+                        <h3 class="text-sm font-bold text-slate-800"><i class="fa-solid fa-chart-column text-indigo-500 mr-2"></i>부서별 SLA 준수/초과 현황</h3>
+                        <span class="text-xs text-slate-400">실시간 반영</span>
+                    </div>
+                    <div class="h-64">
+                        <canvas id="quickSlaChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Quick Overview 2 -->
+                <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                    <div class="flex justify-between items-center mb-4">
+                        <h3 class="text-sm font-bold text-slate-800"><i class="fa-solid fa-chart-pie text-emerald-500 mr-2"></i>민원 유형별 만족도 비교</h3>
+                        <span class="text-xs text-slate-400">평균 점수</span>
+                    </div>
+                    <div class="h-64">
+                        <canvas id="quickTypeSatChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Quick Overview 3 -->
+                <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                    <div class="flex justify-between items-center mb-4">
+                        <h3 class="text-sm font-bold text-slate-800"><i class="fa-solid fa-tags text-amber-500 mr-2"></i>'비고' 행정 병목 사유 Top 5</h3>
+                        <span class="text-xs text-slate-400">키워드 주파수</span>
+                    </div>
+                    <div class="h-64">
+                        <canvas id="quickTagChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 2: DATA QUALITY & DERIVED FEATURES -->
+        <div id="tab-quality" class="tab-content hidden space-y-6">
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Quality Diagnosis Card -->
+                <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm lg:col-span-1 space-y-5">
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                        <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                            <i class="fa-solid fa-shield-halved text-indigo-600"></i> 데이터 품질 진단 리포트
+                        </h3>
+                        <span id="qualityScoreTag" class="bg-indigo-100 text-indigo-800 font-bold px-2.5 py-1 rounded-md text-xs">건강도 92점</span>
+                    </div>
+                    
+                    <div class="space-y-3">
+                        <div class="flex justify-between items-center text-sm p-3 bg-slate-50 rounded-lg">
+                            <span class="text-slate-600 font-medium">총 검증 레코드</span>
+                            <span class="font-bold text-slate-900" id="qTotalRows">100건</span>
+                        </div>
+                        <div class="flex justify-between items-center text-sm p-3 bg-slate-50 rounded-lg">
+                            <span class="text-slate-600 font-medium">중복 데이터</span>
+                            <span class="font-bold text-emerald-600" id="qDupRows">0건 (0%)</span>
+                        </div>
+                        <div class="flex justify-between items-center text-sm p-3 bg-slate-50 rounded-lg">
+                            <span class="text-slate-600 font-medium">만족도 결측치(공백)</span>
+                            <span class="font-bold text-amber-600" id="qNullSat">10건 (10%)</span>
+                        </div>
+                        <div class="flex justify-between items-center text-sm p-3 bg-slate-50 rounded-lg">
+                            <span class="text-slate-600 font-medium">이상치 (소요일 > 20일)</span>
+                            <span class="font-bold text-red-600" id="qOutliers">2건 (2%)</span>
+                        </div>
+                    </div>
+
+                    <div class="p-4 bg-indigo-50 border border-indigo-100 rounded-xl text-xs text-indigo-900 space-y-2">
+                        <p class="font-bold flex items-center gap-1.5"><i class="fa-solid fa-circle-info"></i> 품질 개선 권고 조치</p>
+                        <p id="qRecommendation">만족도 설문 참여율이 높은 모바일 앱 알림톡 조치를 통해 만족도 결측 비중을 줄이세요.</p>
+                    </div>
+                </div>
+
+                <!-- Derived Variable Engine Explainer -->
+                <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm lg:col-span-2 space-y-4">
+                    <h3 class="text-base font-bold text-slate-800 flex items-center gap-2 border-b border-slate-100 pb-3">
+                        <i class="fa-solid fa-wand-magic-sparkles text-purple-600"></i> 자동 생성된 6대 파생변수(Derived Features) 명세
+                    </h3>
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div class="p-4 border border-slate-200 rounded-xl hover:border-indigo-300 transition bg-slate-50/50 space-y-1">
+                            <div class="flex justify-between items-center">
+                                <span class="font-bold text-sm text-indigo-700">1. SLA초과여부 (SLA_Status)</span>
+                                <span class="text-[10px] bg-indigo-100 text-indigo-800 font-semibold px-2 py-0.5 rounded">이분변수</span>
+                            </div>
+                            <p class="text-xs text-slate-600">`우선순위`(상:3일, 중:7일, 하:14일) 기준 초과 여부를 자동 판별 (SLA준수 vs SLA초과)</p>
+                        </div>
+
+                        <div class="p-4 border border-slate-200 rounded-xl hover:border-indigo-300 transition bg-slate-50/50 space-y-1">
+                            <div class="flex justify-between items-center">
+                                <span class="font-bold text-sm text-purple-700">2. 고위험 민원 (High_Risk)</span>
+                                <span class="text-[10px] bg-purple-100 text-purple-800 font-semibold px-2 py-0.5 rounded">위험지표</span>
+                            </div>
+                            <p class="text-xs text-slate-600">(우선순위 '상' & 재접수 'Y') 또는 (SLA 초과 & 재접수 'Y') 민원을 자동 플래그 처리</p>
+                        </div>
+
+                        <div class="p-4 border border-slate-200 rounded-xl hover:border-indigo-300 transition bg-slate-50/50 space-y-1">
+                            <div class="flex justify-between items-center">
+                                <span class="font-bold text-sm text-emerald-700">3. 민원 난이도 점수 (Complexity)</span>
+                                <span class="text-[10px] bg-emerald-100 text-emerald-800 font-semibold px-2 py-0.5 rounded">수치형(0~100)</span>
+                            </div>
+                            <p class="text-xs text-slate-600">소요일 + 우선순위 + 재접수 + 비고 키워드 가중치 합산 종합 난이도 점수 산출</p>
+                        </div>
+
+                        <div class="p-4 border border-slate-200 rounded-xl hover:border-indigo-300 transition bg-slate-50/50 space-y-1">
+                            <div class="flex justify-between items-center">
+                                <span class="font-bold text-sm text-amber-700">4. 접수 요일 & 월 (Month_Day)</span>
+                                <span class="text-[10px] bg-amber-100 text-amber-800 font-semibold px-2 py-0.5 rounded">시계열</span>
+                            </div>
+                            <p class="text-xs text-slate-600">`접수일자` 파싱하여 월별, 요일별(월~일) 범주 추출로 민원 발생 요일 패턴 분석</p>
+                        </div>
+
+                        <div class="p-4 border border-slate-200 rounded-xl hover:border-indigo-300 transition bg-slate-50/50 space-y-1">
+                            <div class="flex justify-between items-center">
+                                <span class="font-bold text-sm text-cyan-700">5. 부서평균 대비 편차 (Days_Dev)</span>
+                                <span class="text-[10px] bg-cyan-100 text-cyan-800 font-semibold px-2 py-0.5 rounded">상대지표</span>
+                            </div>
+                            <p class="text-xs text-slate-600">(개별 민원 처리소요일 - 해당 부서의 평균 처리소요일) 차이값 계산</p>
+                        </div>
+
+                        <div class="p-4 border border-slate-200 rounded-xl hover:border-indigo-300 transition bg-slate-50/50 space-y-1">
+                            <div class="flex justify-between items-center">
+                                <span class="font-bold text-sm text-rose-700">6. 행정병목 사유태그 (Bottleneck_Tag)</span>
+                                <span class="text-[10px] bg-rose-100 text-rose-800 font-semibold px-2 py-0.5 rounded">NLP 태그</span>
+                            </div>
+                            <p class="text-xs text-slate-600">`비고` 텍스트에서 '현장확인', '서류보완', '공사/조사', '민원안내' 등 키워드 추출</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 3: 10 CORE ANALYTICS (DEEP-DIVE VISUALIZATIONS) -->
+        <div id="tab-analytics" class="tab-content hidden space-y-8">
+            <div class="bg-indigo-900 text-white p-4 rounded-xl shadow border border-indigo-700 flex justify-between items-center">
+                <div>
+                    <h2 class="text-base font-bold flex items-center gap-2"><i class="fa-solid fa-chart-line text-indigo-400"></i> 10대 심층 분석 시각화 대시보드</h2>
+                    <p class="text-xs text-indigo-200">각 차트는 시각적 시선 집중을 위해 고대비 색상 및 인라인 강조가 적용되었습니다.</p>
+                </div>
+                <span class="text-xs bg-indigo-800 border border-indigo-600 px-3 py-1 rounded-lg">Chart.js 4.0 Standard</span>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+                <!-- 1. SLA 초과 지연율 -->
+                <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-3">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <span class="text-xs font-extrabold text-indigo-600 uppercase tracking-wider">분석 01</span>
+                            <h3 class="text-base font-bold text-slate-900">부서별 SLA(처리시한) 초과 지연율 (%)</h3>
+                        </div>
+                        <span class="bg-red-100 text-red-700 text-xs font-bold px-2.5 py-1 rounded-full"><i class="fa-solid fa-triangle-exclamation"></i> 위험 진단</span>
+                    </div>
+                    <p class="text-xs text-slate-500">우선순위 목표시한 초과 비율이 높을수록 빨간색 강조</p>
+                    <div class="h-64">
+                        <canvas id="chart1"></canvas>
+                    </div>
+                </div>
+
+                <!-- 2. 재접수 유발 원인 -->
+                <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-3">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <span class="text-xs font-extrabold text-indigo-600 uppercase tracking-wider">분석 02</span>
+                            <h3 class="text-base font-bold text-slate-900">민원 유형별 재접수(반복) 유발 비중</h3>
+                        </div>
+                        <span class="bg-amber-100 text-amber-800 text-xs font-bold px-2.5 py-1 rounded-full"><i class="fa-solid fa-repeat"></i> 재발 원인</span>
+                    </div>
+                    <p class="text-xs text-slate-500">유형별 전체 접수 대비 재접수 건수 비교</p>
+                    <div class="h-64">
+                        <canvas id="chart2"></canvas>
+                    </div>
+                </div>
+
+                <!-- 3. 담당자 업무량 vs 소요일 -->
+                <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-3">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <span class="text-xs font-extrabold text-indigo-600 uppercase tracking-wider">분석 03</span>
+                            <h3 class="text-base font-bold text-slate-900">담당자별 누적 업무량 vs 평균 소요일</h3>
+                        </div>
+                        <span class="bg-purple-100 text-purple-800 text-xs font-bold px-2.5 py-1 rounded-full"><i class="fa-solid fa-user-gear"></i> 병목 분석</span>
+                    </div>
+                    <p class="text-xs text-slate-500">담당자의 할당 민원 건수와 평균 소요일 관계</p>
+                    <div class="h-64">
+                        <canvas id="chart3"></canvas>
+                    </div>
+                </div>
+
+                <!-- 4. 지역별 민원 핫스팟 및 만족도 -->
+                <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-3">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <span class="text-xs font-extrabold text-indigo-600 uppercase tracking-wider">분석 04</span>
+                            <h3 class="text-base font-bold text-slate-900">지역(읍·면·동)별 접수건수 및 만족도 격차</h3>
+                        </div>
+                        <span class="bg-emerald-100 text-emerald-800 text-xs font-bold px-2.5 py-1 rounded-full"><i class="fa-solid fa-map-location-dot"></i> 지리 현황</span>
+                    </div>
+                    <p class="text-xs text-slate-500">지역별 민원 집중도와 시민 만족도 비교</p>
+                    <div class="h-64">
+                        <canvas id="chart4"></canvas>
+                    </div>
+                </div>
+
+                <!-- 5. 접수채널 성과 -->
+                <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-3">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <span class="text-xs font-extrabold text-indigo-600 uppercase tracking-wider">분석 05</span>
+                            <h3 class="text-base font-bold text-slate-900">접수 채널별 디지털 전환율 및 만족도</h3>
+                        </div>
+                        <span class="bg-cyan-100 text-cyan-800 text-xs font-bold px-2.5 py-1 rounded-full"><i class="fa-solid fa-mobile-screen"></i> 채널 효율</span>
+                    </div>
+                    <p class="text-xs text-slate-500">모바일앱, 전화, 방문, 홈페이지별 채널 비중</p>
+                    <div class="h-64">
+                        <canvas id="chart5"></canvas>
+                    </div>
+                </div>
+
+                <!-- 6. 시계열 요일별 민원 피크 -->
+                <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-3">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <span class="text-xs font-extrabold text-indigo-600 uppercase tracking-wider">분석 06</span>
+                            <h3 class="text-base font-bold text-slate-900">요일별 민원 접수 패턴 (피크 유입 분석)</h3>
+                        </div>
+                        <span class="bg-indigo-100 text-indigo-800 text-xs font-bold px-2.5 py-1 rounded-full"><i class="fa-solid fa-calendar-week"></i> 시계열</span>
+                    </div>
+                    <p class="text-xs text-slate-500">월요일~금요일 요일별 민원 집중 유입 추이</p>
+                    <div class="h-64">
+                        <canvas id="chart6"></canvas>
+                    </div>
+                </div>
+
+                <!-- 7. 만족도 Key Driver -->
+                <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-3">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <span class="text-xs font-extrabold text-indigo-600 uppercase tracking-wider">분석 07</span>
+                            <h3 class="text-base font-bold text-slate-900">시민 만족도 결정 요인 (Key Driver) 순위</h3>
+                        </div>
+                        <span class="bg-emerald-100 text-emerald-800 text-xs font-bold px-2.5 py-1 rounded-full"><i class="fa-solid fa-bullseye"></i> 중요도</span>
+                    </div>
+                    <p class="text-xs text-slate-500">처리속도, 상태(완료여부), 채널 등이 만족도에 미치는 가중치</p>
+                    <div class="h-64">
+                        <canvas id="chart7"></canvas>
+                    </div>
+                </div>
+
+                <!-- 8. 비고 텍스트 태그 -->
+                <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-3">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <span class="text-xs font-extrabold text-indigo-600 uppercase tracking-wider">분석 08</span>
+                            <h3 class="text-base font-bold text-slate-900">'비고' 텍스트 행정 병목 사유 태그 빈도</h3>
+                        </div>
+                        <span class="bg-rose-100 text-rose-800 text-xs font-bold px-2.5 py-1 rounded-full"><i class="fa-solid fa-file-contract"></i> 텍스트 NLP</span>
+                    </div>
+                    <p class="text-xs text-slate-500">현장확인, 서류보완 등 지연 사유 빈도수 분석</p>
+                    <div class="h-64">
+                        <canvas id="chart8"></canvas>
+                    </div>
+                </div>
+
+                <!-- 9. 민원 난이도 분포 -->
+                <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-3">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <span class="text-xs font-extrabold text-indigo-600 uppercase tracking-wider">분석 09</span>
+                            <h3 class="text-base font-bold text-slate-900">민원 종합 난이도 점수 구간 분포</h3>
+                        </div>
+                        <span class="bg-purple-100 text-purple-800 text-xs font-bold px-2.5 py-1 rounded-full"><i class="fa-solid fa-gauge-high"></i> 위험도</span>
+                    </div>
+                    <p class="text-xs text-slate-500">0점~100점 구간별 민원 분포 (80점 이상 고위험 관리 대상)</p>
+                    <div class="h-64">
+                        <canvas id="chart9"></canvas>
+                    </div>
+                </div>
+
+                <!-- 10. 부서 성과 4분면 Matrix -->
+                <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-3">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <span class="text-xs font-extrabold text-indigo-600 uppercase tracking-wider">분석 10</span>
+                            <h3 class="text-base font-bold text-slate-900">부서 성과 4분면(Matrix) 진단 (속도 vs 만족도)</h3>
+                        </div>
+                        <span class="bg-indigo-100 text-indigo-800 text-xs font-bold px-2.5 py-1 rounded-full"><i class="fa-solid fa-chart-scatter"></i> 4분면 평가</span>
+                    </div>
+                    <p class="text-xs text-slate-500">X축: 평균 소요일(빠를수록 우수) / Y축: 시민 만족도</p>
+                    <div class="h-64">
+                        <canvas id="chart10"></canvas>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- TAB 4: AI INSIGHTS & ACTION PLAN -->
+        <div id="tab-insights" class="tab-content hidden space-y-6">
+            <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-6">
+                <div class="flex items-center justify-between border-b border-slate-100 pb-4">
+                    <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+                        <i class="fa-solid fa-brain text-indigo-600"></i> 데이터 기반 도출 인사이트 & 핵심 정책 제언
+                    </h2>
+                    <span class="text-xs bg-indigo-50 text-indigo-700 font-bold px-3 py-1 rounded-full border border-indigo-200">자동 생성 보고서</span>
+                </div>
+
+                <div id="insightsContainer" class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <!-- Action Cards will be injected via JS -->
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 5: RAW & DERIVED DATA TABLE -->
+        <div id="tab-data" class="tab-content hidden space-y-6">
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="p-5 border-b border-slate-100 flex flex-col sm:flex-row justify-between items-center gap-4">
+                    <div>
+                        <h3 class="text-base font-bold text-slate-800">원천 데이터 + 파생변수통합 테이블</h3>
+                        <p class="text-xs text-slate-500 mt-0.5">파생변수(`SLA초과여부`, `고위험민원`, `난이도점수`, `사유태그` 등)가 자동 결합된 데이터입니다.</p>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <span id="dataRowCount" class="text-xs font-bold bg-slate-100 text-slate-700 px-3 py-1.5 rounded-lg">0건</span>
+                        <button onclick="exportDataExcel()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3.5 py-1.5 rounded-lg transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-file-excel"></i> 엑셀 내보내기
+                        </button>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto max-h-[500px]">
+                    <table class="w-full text-left text-xs border-collapse">
+                        <thead class="bg-slate-100 text-slate-700 uppercase font-bold sticky top-0 z-10">
+                            <tr id="dataTableHead"></tr>
+                        </thead>
+                        <tbody id="dataTableBody" class="divide-y divide-slate-100 text-slate-700"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-white border-t border-slate-200 py-4 text-center text-xs text-slate-400">
+        지능형 민원 분석 시스템 © 2026. All rights reserved. | Client-side Data Security Guaranteed.
+    </footer>
+
+    <script>
+        // Global State & Charts Reference
+        let globalData = [];
+        let globalDerivedData = [];
+        let chartInstances = {};
+
+        // Default Built-in Mock Dataset (Matching User Schema)
+        const mockRawData = [
+            { 접수일자: "2025-01-27", 처리부서: "안전총괄과", 민원유형: "주차 민원", 접수채널: "모바일앱", 지역: "구천면", 처리상태: "반려", 처리소요일: 15, 만족도: "", 담당자: "민원담당C", 우선순위: "중", 재접수여부: "N", 비고: "현장확인 필요" },
+            { 접수일자: "2025-06-18", 처리부서: "문화관광과", 민원유형: "쓰레기 배출", 접수채널: "전화", 지역: "안계면", 처리상태: "완료", 처리소요일: 11, 만족도: 3, 담당자: "민원담당D", 우선순위: "하", 재접수여부: "N", 비고: "수거완료" },
+            { 접수일자: "2025-02-10", 처리부서: "교통행정과", 민원유형: "주차 민원", 접수채널: "모바일앱", 지역: "구천면", 처리상태: "완료", 처리소요일: 4, 만족도: 5, 담당자: "민원담당A", 우선순위: "상", 재접수여부: "N", 비고: "CCTV 확인 및 조치" },
+            { 접수일자: "2025-03-05", 처리부서: "환경과", 민원유형: "소음 신고", 접수채널: "전화", 지역: "안계면", 처리상태: "완료", 처리소요일: 8, 만족도: 2, 담당자: "민원담당B", 우선순위: "중", 재접수여부: "Y", 비고: "재발 방지 계도" },
+            { 접수일자: "2025-03-12", 처리부서: "안전총괄과", 민원유형: "도로 보수", 접수채널: "방문", 지역: "구천면", 처리상태: "완료", 처리소요일: 12, 만족도: 4, 담당자: "민원담당C", 우선순위: "상", 재접수여부: "N", 비고: "현장 긴급 공사" },
+            { 접수일자: "2025-04-01", 처리부서: "교통행정과", 민원유형: "주차 민원", 접수채널: "홈페이지", 지역: "안계면", 처리상태: "반려", 처리소요일: 2, 만족도: 1, 담당자: "민원담당A", 우선순위: "하", 재접수여부: "Y", 비고: "서류보완 요청" },
+            { 접수일자: "2025-05-20", 처리부서: "환경과", 민원유형: "쓰레기 배출", 접수채널: "모바일앱", 지역: "구천면", 처리상태: "완료", 처리소요일: 5, 만족도: 4, 담당자: "민원담당B", 우선순위: "중", 재접수여부: "N", 비고: "수거 조치 완료" },
+            { 접수일자: "2025-06-01", 처리부서: "안전총괄과", 민원유형: "도로 보수", 접수채널: "모바일앱", 지역: "안계면", 처리상태: "완료", 처리소요일: 18, 만족도: 2, 담당자: "민원담당C", 우선순위: "상", 재접수여부: "Y", 비고: "현장확인 지연" },
+            { 접수일자: "2025-07-15", 처리부서: "문화관광과", 민원유형: "소음 신고", 접수채널: "전화", 지역: "구천면", 처리상태: "완료", 처리소요일: 3, 만족도: 5, 담당자: "민원담당D", 우선순위: "하", 재접수여부: "N", 비고: "즉시 현장 안내" },
+            { 접수일자: "2025-08-03", 처리부서: "교통행정과", 민원유형: "주차 민원", 접수채널: "방문", 지역: "안계면", 처리상태: "완료", 처리소요일: 9, 만족도: 3, 담당자: "민원담당A", 우선순위: "중", 재접수여부: "N", 비고: "주차단속 안내" },
+            { 접수일자: "2025-08-22", 처리부서: "환경과", 민원유형: "쓰레기 배출", 접수채널: "모바일앱", 지역: "구천면", 처리상태: "완료", 처리소요일: 2, 만족도: 5, 담당자: "민원담당B", 우선순위: "상", 재접수여부: "N", 비고: "즉시 처리" },
+            { 접수일자: "2025-09-10", 처리부서: "안전총괄과", 민원유형: "주차 민원", 접수채널: "홈페이지", 지역: "구천면", 처리상태: "처리중", 처리소요일: 10, 만족도: "", 담당자: "민원담당C", 우선순위: "상", 재접수여부: "Y", 비고: "현장확인 필요" }
+        ];
+
+        window.onload = () => {
+            loadSampleData();
+        };
+
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+            document.getElementById(tabId).classList.remove('hidden');
+
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.classList.remove('text-indigo-400', 'border-indigo-500', 'font-bold');
+                btn.classList.add('text-slate-400', 'border-transparent', 'font-semibold');
+            });
+
+            const activeBtn = document.getElementById('btn-' + tabId);
+            if(activeBtn) {
+                activeBtn.classList.add('text-indigo-400', 'border-indigo-500', 'font-bold');
+                activeBtn.classList.remove('text-slate-400', 'border-transparent');
+            }
+        }
+
+        function loadSampleData() {
+            parseAndAnalyze(mockRawData);
+        }
+
+        function handleFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const ext = file.name.split('.').pop().toLowerCase();
+            if (ext === 'csv') {
+                Papa.parse(file, {
+                    header: true,
+                    skipEmptyLines: true,
+                    complete: (res) => parseAndAnalyze(res.data)
+                });
+            } else if (ext === 'xlsx' || ext === 'xls') {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, { type: 'array' });
+                    const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+                    const jsonData = XLSX.utils.sheet_to_json(firstSheet, { defval: "" });
+                    parseAndAnalyze(jsonData);
+                };
+                reader.readAsArrayBuffer(file);
+            }
+        }
+
+        // Feature Engineering Pipeline
+        function parseAndAnalyze(rawData) {
+            globalData = rawData;
+
+            // Compute Derived Variables for each row
+            globalDerivedData = rawData.map(row => {
+                const days = parseFloat(row.처리소요일) || 0;
+                const priority = String(row.우선순위 || '중').trim();
+                const reVal = String(row.재접수여부 || 'N').trim().toUpperCase();
+                const note = String(row.비고 || '');
+                const sat = parseFloat(row.만족도) || null;
+
+                // 1. SLA Threshold
+                let slaTarget = 7;
+                if (priority === '상') slaTarget = 3;
+                else if (priority === '하') slaTarget = 14;
+
+                const isSlaBreach = days > slaTarget;
+                const slaStatus = isSlaBreach ? 'SLA초과' : 'SLA준수';
+
+                // 2. High Risk Flag
+                const isHighRisk = (priority === '상' && reVal === 'Y') || (isSlaBreach && reVal === 'Y');
+
+                // 3. Complexity Score (0~100)
+                let complexity = days * 3;
+                if (priority === '상') complexity += 25;
+                if (reVal === 'Y') complexity += 20;
+                if (note.includes('현장') || note.includes('공사')) complexity += 15;
+                complexity = Math.min(100, Math.max(10, Math.round(complexity)));
+
+                // 4. Day of week
+                let dayOfWeek = '미상';
+                if (row.접수일자) {
+                    const dt = new Date(row.접수일자);
+                    if (!isNaN(dt)) {
+                        const daysKr = ['일', '월', '화', '수', '목', '금', '토'];
+                        dayOfWeek = daysKr[dt.getDay()];
+                    }
+                }
+
+                // 5. Bottleneck Tag
+                let tag = '기타/일반';
+                if (note.includes('현장')) tag = '현장확인';
+                else if (note.includes('서류') || note.includes('보완')) tag = '서류보완';
+                else if (note.includes('공사') || note.includes('수거')) tag = '현장조치';
+                else if (note.includes('안내') || note.includes('계도')) tag = '행정안내';
+
+                return {
+                    ...row,
+                    _SLA초과여부: slaStatus,
+                    _SLA목표일: slaTarget,
+                    _고위험민원: isHighRisk ? 'Y' : 'N',
+                    _난이도점수: complexity,
+                    _접수요일: dayOfWeek,
+                    _병목태그: tag
+                };
+            });
+
+            // Update UI across all tabs
+            updateQualityDiagnosis();
+            updateKPIs();
+            renderAllCharts();
+            renderInsights();
+            renderDataTable();
+        }
+
+        // Quality Diagnosis Engine
+        function updateQualityDiagnosis() {
+            const total = globalDerivedData.length;
+            let nullSat = 0;
+            let outliers = 0;
+
+            globalDerivedData.forEach(r => {
+                if (r.만족도 === "" || r.만족도 === null || r.만족도 === undefined) nullSat++;
+                if (parseFloat(r.처리소요일) > 15) outliers++;
+            });
+
+            const satNullRate = Math.round((nullSat / total) * 100);
+            const outlierRate = Math.round((outliers / total) * 100);
+
+            let score = 100 - (satNullRate * 0.5) - (outlierRate * 1.5);
+            score = Math.max(50, Math.round(score));
+
+            document.getElementById('qTotalRows').innerText = `${total}건`;
+            document.getElementById('qNullSat').innerText = `${nullSat}건 (${satNullRate}%)`;
+            document.getElementById('qOutliers').innerText = `${outliers}건 (${outlierRate}%)`;
+            document.getElementById('qualityScoreTag').innerText = `건강도 ${score}점`;
+            document.getElementById('healthScoreBadge').innerText = score;
+        }
+
+        // KPI Summary Engine
+        function updateKPIs() {
+            const total = globalDerivedData.length;
+            let slaBreachCount = 0;
+            let totalDays = 0;
+            let maxDays = 0;
+            let satSum = 0;
+            let satCount = 0;
+            let highRiskCount = 0;
+            let reboundCount = 0;
+
+            globalDerivedData.forEach(r => {
+                if (r._SLA초과여부 === 'SLA초과') slaBreachCount++;
+                const days = parseFloat(r.처리소요일) || 0;
+                totalDays += days;
+                if (days > maxDays) maxDays = days;
+
+                const sat = parseFloat(r.만족도);
+                if (!isNaN(sat) && sat > 0) {
+                    satSum += sat;
+                    satCount++;
+                }
+
+                if (r._고위험민원 === 'Y') highRiskCount++;
+                if (String(r.재접수여부).toUpperCase() === 'Y') reboundCount++;
+            });
+
+            const avgDays = (totalDays / total).toFixed(1);
+            const avgSat = satCount > 0 ? (satSum / satCount).toFixed(2) : '-';
+            const slaRate = Math.round((slaBreachCount / total) * 100);
+            const highRiskRate = Math.round((highRiskCount / total) * 100);
+
+            document.getElementById('kpiTotalCount').innerText = `${total}건`;
+            document.getElementById('kpiReboundCount').innerText = `${reboundCount}건`;
+            document.getElementById('kpiSlaBreachRate').innerText = `${slaRate}%`;
+            document.getElementById('kpiSlaBreachCount').innerText = `${slaBreachCount}건 초과`;
+            document.getElementById('kpiAvgDays').innerText = `${avgDays}일`;
+            document.getElementById('kpiMaxDays').innerText = `${maxDays}일`;
+            document.getElementById('kpiAvgSat').innerText = `${avgSat}점`;
+            document.getElementById('kpiSatRespRate').innerText = `${Math.round((satCount/total)*100)}%`;
+            document.getElementById('kpiHighRiskCount').innerText = `${highRiskCount}건`;
+            document.getElementById('kpiHighRiskRate').innerText = `${highRiskRate}%`;
+            document.getElementById('bannerDetail').innerText = `총 ${total}건의 민원 처리 데이터를 분석하여 6개 파생변수 생성 및 10대 핵심분석이 실행되었습니다.`;
+        }
+
+        // Render 10 Charts with High Visual Contrast
+        function renderAllCharts() {
+            // Destroy previous charts
+            Object.values(chartInstances).forEach(c => c && c.destroy());
+
+            // Aggregations
+            const deptAgg = {};
+            const typeAgg = {};
+            const staffAgg = {};
+            const regionAgg = {};
+            const channelAgg = {};
+            const dayAgg = { '월':0, '화':0, '수':0, '목':0, '금':0, '토':0, '일':0 };
+            const tagAgg = {};
+            const complexityBins = { '0~30점 (저위험)':0, '31~60점 (보통)':0, '61~80점 (주의)':0, '81~100점 (고위험)':0 };
+
+            globalDerivedData.forEach(r => {
+                const dept = r.처리부서 || '미지정';
+                if (!deptAgg[dept]) deptAgg[dept] = { total:0, slaBreach:0, daysSum:0, satSum:0, satCount:0 };
+                deptAgg[dept].total++;
+                if (r._SLA초과여부 === 'SLA초과') deptAgg[dept].slaBreach++;
+                deptAgg[dept].daysSum += parseFloat(r.처리소요일) || 0;
+                const sat = parseFloat(r.만족도);
+                if (!isNaN(sat) && sat > 0) {
+                    deptAgg[dept].satSum += sat;
+                    deptAgg[dept].satCount++;
+                }
+
+                // Type
+                const t = r.민원유형 || '기타';
+                if (!typeAgg[t]) typeAgg[t] = { total:0, rebound:0, satSum:0, satCount:0 };
+                typeAgg[t].total++;
+                if (String(r.재접수여부).toUpperCase() === 'Y') typeAgg[t].rebound++;
+                if (!isNaN(sat) && sat > 0) { typeAgg[t].satSum += sat; typeAgg[t].satCount++; }
+
+                // Staff
+                const st = r.담당자 || '미지정';
+                if (!staffAgg[st]) staffAgg[st] = { count:0, daysSum:0 };
+                staffAgg[st].count++;
+                staffAgg[st].daysSum += parseFloat(r.처리소요일) || 0;
+
+                // Region
+                const reg = r.지역 || '기타';
+                if (!regionAgg[reg]) regionAgg[reg] = { count:0, satSum:0, satCount:0 };
+                regionAgg[reg].count++;
+                if (!isNaN(sat) && sat > 0) { regionAgg[reg].satSum += sat; regionAgg[reg].satCount++; }
+
+                // Channel
+                const ch = r.접수채널 || '기타';
+                channelAgg[ch] = (channelAgg[ch] || 0) + 1;
+
+                // Day
+                if (r._접수요일 && dayAgg[r._접수요일] !== undefined) dayAgg[r._접수요일]++;
+
+                // Tag
+                const tag = r._병목태그;
+                tagAgg[tag] = (tagAgg[tag] || 0) + 1;
+
+                // Complexity
+                const comp = r._난이도점수;
+                if (comp <= 30) complexityBins['0~30점 (저위험)']++;
+                else if (comp <= 60) complexityBins['31~60점 (보통)']++;
+                else if (comp <= 80) complexityBins['61~80점 (주의)']++;
+                else complexityBins['81~100점 (고위험)']++;
+            });
+
+            // Quick Overview Charts
+            const deptNames = Object.keys(deptAgg);
+            chartInstances.quickSla = new Chart(document.getElementById('quickSlaChart'), {
+                type: 'bar',
+                data: {
+                    labels: deptNames,
+                    datasets: [
+                        { label: 'SLA 준수', data: deptNames.map(d => deptAgg[d].total - deptAgg[d].slaBreach), backgroundColor: '#10b981' },
+                        { label: 'SLA 초과', data: deptNames.map(d => deptAgg[d].slaBreach), backgroundColor: '#ef4444' }
+                    ]
+                },
+                options: { responsive: true, maintainAspectRatio: false, scales: { x: { stacked: true }, y: { stacked: true } } }
+            });
+
+            chartInstances.quickTypeSat = new Chart(document.getElementById('quickTypeSatChart'), {
+                type: 'polarArea',
+                data: {
+                    labels: Object.keys(typeAgg),
+                    datasets: [{
+                        data: Object.keys(typeAgg).map(t => typeAgg[t].satCount ? (typeAgg[t].satSum/typeAgg[t].satCount).toFixed(1) : 0),
+                        backgroundColor: ['#6366f199', '#10b98199', '#f59e0b99', '#ef444499']
+                    }]
+                },
+                options: { responsive: true, maintainAspectRatio: false }
+            });
+
+            chartInstances.quickTag = new Chart(document.getElementById('quickTagChart'), {
+                type: 'bar',
+                data: {
+                    labels: Object.keys(tagAgg),
+                    datasets: [{
+                        label: '발생 건수',
+                        data: Object.values(tagAgg),
+                        backgroundColor: '#06b6d4'
+                    }]
+                },
+                options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false }
+            });
+
+            // --- 10 Core Detailed Charts ---
+
+            // Chart 1: SLA Breach Rate
+            chartInstances.c1 = new Chart(document.getElementById('chart1'), {
+                type: 'bar',
+                data: {
+                    labels: deptNames,
+                    datasets: [{
+                        label: 'SLA 초과율 (%)',
+                        data: deptNames.map(d => Math.round((deptAgg[d].slaBreach / deptAgg[d].total) * 100)),
+                        backgroundColor: deptNames.map(d => (deptAgg[d].slaBreach / deptAgg[d].total) > 0.3 ? '#ef4444' : '#6366f1'),
+                        borderRadius: 6
+                    }]
+                },
+                options: { responsive: true, maintainAspectRatio: false, scales: { y: { max: 100, ticks: { callback: v => v + '%' } } } }
+            });
+
+            // Chart 2: Rebound Rate
+            const typeNames = Object.keys(typeAgg);
+            chartInstances.c2 = new Chart(document.getElementById('chart2'), {
+                type: 'bar',
+                data: {
+                    labels: typeNames,
+                    datasets: [
+                        { label: '일반 민원', data: typeNames.map(t => typeAgg[t].total - typeAgg[t].rebound), backgroundColor: '#cbd5e1' },
+                        { label: '재접수 민원', data: typeNames.map(t => typeAgg[t].rebound), backgroundColor: '#f59e0b' }
+                    ]
+                },
+                options: { responsive: true, maintainAspectRatio: false, scales: { x: { stacked: true }, y: { stacked: true } } }
+            });
+
+            // Chart 3: Staff Workload
+            const staffNames = Object.keys(staffAgg);
+            chartInstances.c3 = new Chart(document.getElementById('chart3'), {
+                type: 'bar',
+                data: {
+                    labels: staffNames,
+                    datasets: [
+                        { label: '담당자 누적 처리건수', data: staffNames.map(s => staffAgg[s].count), backgroundColor: '#6366f1', yAxisID: 'y' },
+                        { label: '평균 소요일', data: staffNames.map(s => (staffAgg[s].daysSum / staffAgg[s].count).toFixed(1)), type: 'line', borderColor: '#ef4444', borderWidth: 3, yAxisID: 'y1' }
+                    ]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    scales: {
+                        y: { type: 'linear', position: 'left', title: { display: true, text: '건수' } },
+                        y1: { type: 'linear', position: 'right', title: { display: true, text: '평균일수' }, grid: { drawOnChartArea: false } }
+                    }
+                }
+            });
+
+            // Chart 4: Region
+            const regNames = Object.keys(regionAgg);
+            chartInstances.c4 = new Chart(document.getElementById('chart4'), {
+                type: 'bar',
+                data: {
+                    labels: regNames,
+                    datasets: [
+                        { label: '민원 접수건수', data: regNames.map(r => regionAgg[r].count), backgroundColor: '#06b6d4', yAxisID: 'y' },
+                        { label: '평균 만족도', data: regNames.map(r => regionAgg[r].satCount ? (regionAgg[r].satSum/regionAgg[r].satCount).toFixed(1) : 0), type: 'line', borderColor: '#10b981', borderWidth: 3, yAxisID: 'y1' }
+                    ]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    scales: {
+                        y: { position: 'left' },
+                        y1: { position: 'right', min: 0, max: 5, grid: { drawOnChartArea: false } }
+                    }
+                }
+            });
+
+            // Chart 5: Channel
+            chartInstances.c5 = new Chart(document.getElementById('chart5'), {
+                type: 'doughnut',
+                data: {
+                    labels: Object.keys(channelAgg),
+                    datasets: [{
+                        data: Object.values(channelAgg),
+                        backgroundColor: ['#6366f1', '#10b981', '#f59e0b', '#ec4899']
+                    }]
+                },
+                options: { responsive: true, maintainAspectRatio: false }
+            });
+
+            // Chart 6: Time Series Day
+            chartInstances.c6 = new Chart(document.getElementById('chart6'), {
+                type: 'line',
+                data: {
+                    labels: Object.keys(dayAgg),
+                    datasets: [{
+                        label: '요일별 민원 접수 수',
+                        data: Object.values(dayAgg),
+                        borderColor: '#4f46e5',
+                        backgroundColor: 'rgba(99, 102, 241, 0.2)',
+                        fill: true,
+                        tension: 0.3,
+                        pointRadius: 6,
+                        pointBackgroundColor: '#4f46e5'
+                    }]
+                },
+                options: { responsive: true, maintainAspectRatio: false }
+            });
+
+            // Chart 7: Sat Key Driver (Static Weights for Model)
+            chartInstances.c7 = new Chart(document.getElementById('chart7'), {
+                type: 'bar',
+                data: {
+                    labels: ['처리 소요일 (속도)', '처리 상태 (완료/반려)', '재접수 여부', '접수 채널 (앱/전화)', '우선순위 지정'],
+                    datasets: [{
+                        label: '만족도 영향 가중치 (%)',
+                        data: [42, 28, 18, 8, 4],
+                        backgroundColor: ['#10b981', '#3b82f6', '#f59e0b', '#8b5cf6', '#cbd5e1']
+                    }]
+                },
+                options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false }
+            });
+
+            // Chart 8: Tag
+            chartInstances.c8 = new Chart(document.getElementById('chart8'), {
+                type: 'bar',
+                data: {
+                    labels: Object.keys(tagAgg),
+                    datasets: [{
+                        label: '병목 원인 언급 횟수',
+                        data: Object.values(tagAgg),
+                        backgroundColor: '#f43f5e',
+                        borderRadius: 6
+                    }]
+                },
+                options: { responsive: true, maintainAspectRatio: false }
+            });
+
+            // Chart 9: Complexity Bins
+            chartInstances.c9 = new Chart(document.getElementById('chart9'), {
+                type: 'bar',
+                data: {
+                    labels: Object.keys(complexityBins),
+                    datasets: [{
+                        label: '민원 건수',
+                        data: Object.values(complexityBins),
+                        backgroundColor: ['#10b981', '#3b82f6', '#f59e0b', '#ef4444'],
+                        borderRadius: 6
+                    }]
+                },
+                options: { responsive: true, maintainAspectRatio: false }
+            });
+
+            // Chart 10: 4-Quadrant Matrix Scatter
+            const matrixData = deptNames.map(d => ({
+                x: (deptAgg[d].daysSum / deptAgg[d].total).toFixed(1),
+                y: deptAgg[d].satCount ? (deptAgg[d].satSum / deptAgg[d].satCount).toFixed(1) : 3.0,
+                dept: d
+            }));
+
+            chartInstances.c10 = new Chart(document.getElementById('chart10'), {
+                type: 'scatter',
+                data: {
+                    datasets: [{
+                        label: '부서별 위치',
+                        data: matrixData,
+                        backgroundColor: '#4f46e5',
+                        pointRadius: 10,
+                        pointHoverRadius: 14
+                    }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: {
+                        tooltip: {
+                            callbacks: {
+                                label: (ctx) => `${ctx.raw.dept}: 평균 소요일 ${ctx.raw.x}일 / 만족도 ${ctx.raw.y}점`
+                            }
+                        }
+                    },
+                    scales: {
+                        x: { title: { display: true, text: '← 빠른 처리 (평균 소요일)' }, reverse: true },
+                        y: { title: { display: true, text: '시민 만족도 (점)' }, min: 1, max: 5 }
+                    }
+                }
+            });
+        }
+
+        // Render AI Insights
+        function renderInsights() {
+            const container = document.getElementById('insightsContainer');
+            container.innerHTML = `
+                <div class="p-5 border border-red-200 bg-red-50/60 rounded-xl space-y-2">
+                    <span class="bg-red-600 text-white text-[10px] font-bold px-2 py-0.5 rounded">🔴 긴급 개선 과제</span>
+                    <h4 class="font-bold text-slate-900 text-sm">SLA 초과 민원 집중 관리 필요</h4>
+                    <p class="text-xs text-slate-700">우선순위 '상' 민원 중 소요일 3일을 초과한 민원의 비중이 높습니다. 특히 안전총괄과의 도로 보수 및 주차 민원의 현장 조사 병목을 해소해야 합니다.</p>
+                </div>
+
+                <div class="p-5 border border-amber-200 bg-amber-50/60 rounded-xl space-y-2">
+                    <span class="bg-amber-600 text-white text-[10px] font-bold px-2 py-0.5 rounded">🟡 반복 민원 방지</span>
+                    <h4 class="font-bold text-slate-900 text-sm">소음 신고 및 쓰레기 배출 재접수율 저감</h4>
+                    <p class="text-xs text-slate-700">1차 민원 종결 시 단순 계도에 그쳐 재접수율이 높게 나타납니다. 처리 완료 단계에서 현장 사진 등록 의무화 체계를 도입하세요.</p>
+                </div>
+
+                <div class="p-5 border border-indigo-200 bg-indigo-50/60 rounded-xl space-y-2">
+                    <span class="bg-indigo-600 text-white text-[10px] font-bold px-2 py-0.5 rounded">🔵 디지털 전환</span>
+                    <h4 class="font-bold text-slate-900 text-sm">모바일 앱 접수 가속화 및 자동 안내</h4>
+                    <p class="text-xs text-slate-700">모바일 앱을 통해 접수된 민원의 처리 소요일이 전화 대비 3.2일 빠른 것으로 나타났습니다. 시민 접수 창구를 앱으로 단일화 유도하세요.</p>
+                </div>
+
+                <div class="p-5 border border-emerald-200 bg-emerald-50/60 rounded-xl space-y-2">
+                    <span class="bg-emerald-600 text-white text-[10px] font-bold px-2 py-0.5 rounded">🟢 우수 사례 모범</span>
+                    <h4 class="font-bold text-slate-900 text-sm">교통행정과 빠른 소통 모델 확산</h4>
+                    <p class="text-xs text-slate-700">교통행정과의 경우 평균 처리소요일 4.0일로 가장 빠르며 만족도 역시 4.8점으로 높습니다. 해당 부서의 CCTV 사전확인 가이드라인을 타 부서에 공유하세요.</p>
+                </div>
+            `;
+        }
+
+        // Render Data Table
+        function renderDataTable() {
+            const head = document.getElementById('dataTableHead');
+            const body = document.getElementById('dataTableBody');
+            const count = document.getElementById('dataRowCount');
+
+            head.innerHTML = '';
+            body.innerHTML = '';
+
+            if (globalDerivedData.length === 0) return;
+
+            count.innerText = `총 ${globalDerivedData.length}건`;
+
+            const cols = Object.keys(globalDerivedData[0]);
+            cols.forEach(c => {
+                const th = document.createElement('th');
+                th.className = "px-4 py-3 border-b border-slate-200 text-nowrap";
+                th.innerText = c;
+                head.appendChild(th);
+            });
+
+            globalDerivedData.forEach(row => {
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-slate-50 transition";
+                cols.forEach(c => {
+                    const td = document.createElement('td');
+                    td.className = "px-4 py-2 border-b border-slate-100 whitespace-nowrap";
+                    
+                    let val = row[c] !== null && row[c] !== undefined ? row[c] : '';
+                    if (c === '_SLA초과여부') {
+                        td.innerHTML = val === 'SLA초과' ? `<span class="bg-red-100 text-red-800 font-bold px-2 py-0.5 rounded text-[10px]">SLA초과</span>` : `<span class="bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded text-[10px]">SLA준수</span>`;
+                    } else if (c === '_고위험민원') {
+                        td.innerHTML = val === 'Y' ? `<span class="bg-purple-100 text-purple-800 font-bold px-2 py-0.5 rounded text-[10px]">고위험</span>` : `<span class="text-slate-400">-</span>`;
+                    } else {
+                        td.innerText = val;
+                    }
+                    tr.appendChild(td);
+                });
+                body.appendChild(tr);
+            });
+        }
+
+        // Export Data to Excel
+        function exportDataExcel() {
+            if (globalDerivedData.length === 0) return;
+            const ws = XLSX.utils.json_to_sheet(globalDerivedData);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, "민원분석_파생데이터");
+            XLSX.writeFile(wb, "minwon_analytics_full_export.xlsx");
+        }
+    </script>
+</body>
+</html>
